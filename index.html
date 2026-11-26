@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LDB Image Cropper</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230F2B46'/%3E%3Ctext x='16' y='21' font-family='Arial' font-weight='700' font-size='11' fill='white' text-anchor='middle'%3ELDB%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<!--
+  LDB Image Cropper — outil autonome de recadrage aux formats du site LDB Pro (interface en anglais).
+  Même logique que le bouton « Recadrer » de LDB Brief Builder : cadre aux bonnes proportions,
+  déplaçable (souris, doigt, flèches), taille réglable, résultat redimensionné aux dimensions attendues
+  (au moins la taille attendue, au plus deux fois), sans compression (JPEG qualité 0,92 ou PNG).
+  Tout se passe dans le navigateur : aucune image n'est envoyée nulle part.
+  Formats : mêmes valeurs que app/src/catalog/components.json (à mettre à jour ensemble).
+-->
+<style>
+:root{
+  --ink:#0F2B46;--text:#3E4C59;--muted:#5C6B79;--line:#DEE5EB;--surface:#fff;--surface-2:#F4F6F8;
+  --accent:#005E84;--work:#0B141D;--work-dot:#1C2B3A;--work-text:#EEF3F7;--work-muted:#A9B8C6;--work-line:#2F4357;
+  --f-body:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-head:"Barlow Semi Condensed","Barlow",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--surface-2);color:var(--text);font:15px/1.5 var(--f-body);-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:2px solid #5BB6DB;outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+svg.i{width:18px;height:18px;flex:none}
+
+.app{height:100vh;display:flex;flex-direction:column}
+
+/* Barre du haut */
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;padding:12px 24px;background:var(--surface);border-bottom:1px solid var(--line)}
+.wm{display:flex;align-items:center;gap:10px;font:600 20px/1 var(--f-head);color:var(--ink)}
+.wm .mk{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;background:#0F2B46;color:#fff;font:700 11px/1 Arial,sans-serif}
+.wm em{font-style:normal;color:var(--accent)}
+.file{flex:1 1 320px;display:flex;justify-content:center;align-items:center;gap:10px;min-width:0}
+.pill{display:inline-flex;align-items:center;gap:10px;padding:7px 14px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);font-size:13px;max-width:100%;min-width:0}
+.pill b{color:var(--ink);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pill span{white-space:nowrap;font-variant-numeric:tabular-nums}
+.tag{padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.tag.no{background:#FBF2E1;color:#7A4E00}
+.tag.ok{background:#E7F3EC;color:#22684A}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+.btn{position:relative;height:44px;padding:0 16px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font-weight:500;display:inline-flex;align-items:center;gap:8px;transition:transform .1s,border-color .15s,background-color .15s}
+.btn:hover{border-color:#C7D2DB}
+.btn:active{transform:scale(.97)}
+.btn.primary{border:0;background:var(--accent);color:#fff;font-weight:600}
+.btn.primary:hover{background:#004E6E}
+.btn[disabled]{opacity:.45;cursor:not-allowed;transform:none}
+.btn input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+
+/* Corps */
+.body{flex:1;display:flex;min-height:0;overflow:hidden}
+.rail{flex:1 1 280px;max-width:330px;background:var(--surface);border-right:1px solid var(--line);padding:22px 18px;display:flex;flex-direction:column;gap:16px;overflow-y:auto;max-height:100%}
+.rail h1{margin:0;font:700 24px/1.15 var(--f-head);color:var(--ink)}
+.fmts{display:flex;flex-direction:column;gap:6px}
+.fmt{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:12px;background:var(--surface-2)}
+.fmt > span{font-weight:600;font-size:14px;color:var(--ink)}
+.vars{display:flex;gap:6px;flex-wrap:wrap}
+.var{min-height:36px;padding:6px 12px;border-radius:9px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:13px;font-weight:500;display:inline-flex;gap:7px;align-items:center;font-variant-numeric:tabular-nums;transition:transform .1s,background-color .15s,border-color .15s}
+.var svg{width:16px;height:16px;color:var(--muted)}
+.var:hover{border-color:#C7D2DB}
+.var:active{transform:scale(.97)}
+.var[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.var[aria-pressed="true"] svg{color:#fff}
+.custom{display:flex;flex-direction:column;gap:8px;padding-top:4px}
+.custom > span{font-weight:600;font-size:14px;color:var(--ink)}
+.custom div{display:flex;gap:6px;align-items:center}
+.custom input{width:0;flex:1;height:40px;border:1px solid var(--line);border-radius:9px;padding:0 10px;background:var(--surface);font-variant-numeric:tabular-nums}
+.custom div > span{color:var(--muted)}
+.custom .var{height:40px}
+
+/* Espace de travail */
+.work{flex:999 1 560px;min-width:0;min-height:0;position:relative;display:flex;flex-direction:column;background-color:var(--work);background-image:radial-gradient(var(--work-dot) 1px,transparent 1.2px);background-size:22px 22px;color:var(--work-text)}
+.whead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 12px;padding:18px 28px 0;min-height:58px}
+.whead .t{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.whead .t b{font:600 22px/1.2 var(--f-head);color:var(--work-text)}
+.whead .t span{font-size:14px;color:var(--work-muted);font-variant-numeric:tabular-nums}
+.blur{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:#33270F;color:#F0C66E;font-size:13px;font-weight:500}
+.blur svg{width:16px;height:16px}
+.area{flex:1;min-height:0;display:grid;place-items:center;padding:20px 28px 104px}
+
+.drop{position:relative;width:min(100%,720px);aspect-ratio:16/9;max-height:100%;display:grid;place-content:center;justify-items:center;gap:8px;text-align:center;border:1.5px dashed var(--work-line);border-radius:18px;background:rgba(255,255,255,.02);cursor:pointer;padding:24px;transition:border-color .15s,background-color .15s}
+.drop:hover,.drop.over{border-color:#5BB6DB;background:rgba(91,182,219,.06)}
+.drop input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.drop svg{width:40px;height:40px;color:#5BB6DB}
+.drop b{font:600 22px/1.25 var(--f-head)}
+.drop span{font-size:14px;color:var(--work-muted)}
+
+.stage{position:relative;border-radius:6px;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.45);touch-action:none;user-select:none}
+.stage img{display:block;width:100%;height:100%;pointer-events:none}
+.frame{position:absolute;border:2px solid #fff;box-shadow:0 0 0 9999px rgba(8,20,32,.6);cursor:move;touch-action:none}
+.frame:focus-visible{outline:3px solid #5BB6DB;outline-offset:3px}
+.frame i{position:absolute;background:rgba(255,255,255,.5);pointer-events:none}
+.frame .g1,.frame .g2{top:0;bottom:0;width:1px}.frame .g1{left:33.333%}.frame .g2{left:66.666%}
+.frame .g3,.frame .g4{left:0;right:0;height:1px}.frame .g3{top:33.333%}.frame .g4{top:66.666%}
+.frame u{position:absolute;width:10px;height:10px;border-radius:2px;background:#fff;pointer-events:none}
+.frame .c1{left:-6px;top:-6px}.frame .c2{right:-6px;top:-6px}.frame .c3{left:-6px;bottom:-6px}.frame .c4{right:-6px;bottom:-6px}
+.safew{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.safew{--sx:5%;--sy:10%}
+.frame .cut{position:absolute;background-color:rgba(70,78,88,.62);background-image:repeating-linear-gradient(-45deg,rgba(255,255,255,.6) 0 1.5px,transparent 1.5px 9px)}
+.frame .cut.t,.frame .cut.b{left:0;right:0;height:var(--sy)}.frame .cut.t{top:0}.frame .cut.b{bottom:0}
+.frame .cut.l,.frame .cut.r{top:var(--sy);bottom:var(--sy);width:var(--sx)}.frame .cut.l{left:0}.frame .cut.r{right:0}
+.safe{position:absolute;inset:var(--sy) var(--sx);border:1.5px dashed rgba(255,255,255,.95)}
+.safe b{position:absolute;right:6px;bottom:6px;padding:3px 8px;border-radius:6px;background:rgba(8,20,32,.72);color:#fff;font-size:12px;font-weight:600;white-space:nowrap}
+.tip{position:relative;display:flex;align-items:center;gap:12px;max-width:520px;padding:10px 14px;border-radius:12px;background:#1B2A38;border:1px solid var(--work-line);font-size:13px;line-height:1.4;color:var(--work-text)}
+.tip::after{content:"";position:absolute;left:28px;bottom:-7px;width:12px;height:12px;background:#1B2A38;border-right:1px solid var(--work-line);border-bottom:1px solid var(--work-line);transform:rotate(45deg)}
+.tip .sw{flex:none;width:30px;height:30px;border-radius:6px;background-color:rgba(70,78,88,.9);background-image:repeating-linear-gradient(-45deg,rgba(255,255,255,.7) 0 1.5px,transparent 1.5px 6px)}
+.tip span{color:var(--work-muted)}.tip b{color:var(--work-text);font-weight:600}
+.frame .sz{position:absolute;left:8px;top:8px;padding:3px 8px;border-radius:6px;background:rgba(8,20,32,.72);color:#fff;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;pointer-events:none;white-space:nowrap}
+
+.bar{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);width:min(calc(100% - 48px),640px);display:flex;align-items:center;gap:16px;padding:12px 14px 12px 18px;border-radius:16px;background:rgba(18,30,42,.86);border:1px solid var(--work-line);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.bar svg{color:var(--work-muted)}
+.bar input[type=range]{flex:1;min-width:120px;accent-color:#5BB6DB}
+.bar .btn{background:transparent;border-color:var(--work-line);color:var(--work-text)}
+.bar .btn:hover{border-color:#4A6580}
+
+.toast{position:fixed;left:50%;top:76px;transform:translateX(-50%) translateY(-12px);opacity:0;background:var(--ink);color:#fff;border-radius:12px;padding:10px 16px;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.25);transition:opacity .2s,transform .25s cubic-bezier(.23,1,.32,1);pointer-events:none;max-width:calc(100vw - 32px);z-index:10}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+
+@media (max-width:900px){
+  .app{height:auto;min-height:100vh}
+  .body{flex-wrap:wrap;overflow:visible}
+  .rail{max-width:none;border-right:0;border-bottom:1px solid var(--line);max-height:none}
+  .work{min-height:78vh}
+  .top{padding:12px 16px}.acts{margin-left:0}
+  .whead{padding:16px 16px 0}.area{padding:16px 16px 100px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <span class="wm"><span class="mk">LDB</span>Image <em>Cropper</em></span>
+    <div class="file">
+      <span class="pill" id="pill" hidden>
+        <svg class="i" viewBox="0 0 24 24" fill="none" stroke="#6F7F8E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>
+        <b id="fname"></b><span id="fdims"></span>
+      </span>
+      <span class="tag" id="tag" hidden></span>
+    </div>
+    <div class="acts">
+      <label class="btn" id="changeBtn" hidden>Change image<input type="file" id="file2" accept="image/jpeg,image/png"></label>
+      <button class="btn primary" id="dl" type="button" disabled>
+        <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
+        <span id="dlTxt">Download</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="body">
+    <aside class="rail" aria-labelledby="fmt-h">
+      <h1 id="fmt-h">Format</h1>
+      <div class="fmts" id="formats"></div>
+      <div class="custom">
+        <span>Custom</span>
+        <div>
+          <label for="cw" class="sr">Width</label><input id="cw" type="number" min="16" max="8000" inputmode="numeric" placeholder="Width">
+          <span>×</span>
+          <label for="chh" class="sr">Height</label><input id="chh" type="number" min="16" max="8000" inputmode="numeric" placeholder="Height">
+          <button type="button" class="var" id="cok" aria-pressed="false">OK</button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="work">
+      <div class="whead">
+        <div class="t"><b id="fmtName"></b><span id="fmtDims"></span></div>
+        <span class="blur" id="blur" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+          May look blurry
+        </span>
+        <p class="tip" id="tip" hidden><i class="sw" aria-hidden="true"></i><span><b>Hatched edges may be cut off</b> on some screens, as the site adjusts the banner to the screen size. Keep text, logos and key details inside the dashed line.</span></p>
+      </div>
+      <div class="area" id="area">
+        <label class="drop" id="drop">
+          <input type="file" id="file" accept="image/jpeg,image/png">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg>
+          <b>Drop, paste or choose an image</b>
+          <span>JPG or PNG</span>
+        </label>
+        <div class="stage" id="stage" hidden>
+          <img id="img" alt="Image to crop">
+          <div class="frame" id="frame" tabindex="0" role="group" aria-label="Crop frame: drag it, or use the arrow keys">
+            <i class="g1"></i><i class="g2"></i><i class="g3"></i><i class="g4"></i>
+            <u class="c1"></u><u class="c2"></u><u class="c3"></u><u class="c4"></u>
+            <div class="safew" id="safew" hidden><i class="cut t"></i><i class="cut b"></i><i class="cut l"></i><i class="cut r"></i><div class="safe"><b>Safe zone</b></div></div>
+            <span class="sz" id="cropSz"></span>
+          </div>
+        </div>
+      </div>
+      <div class="bar" id="bar" hidden>
+        <label for="size" class="sr">Frame size</label>
+        <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>
+        <input type="range" id="size" step="1">
+        <button class="btn" id="reset" type="button">Re-center</button>
+      </div>
+    </main>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  'use strict'
+  // Formats d'images du site LDB Pro (noms des composants Sitecore).
+  const FORMATS = [
+    { id: 'thumb', name: 'Page thumbnail', v: [['d', 270, 165]] },
+    { id: 'banner', name: 'Banner', v: [['d', 1440, 450], ['m', 600, 600]] },
+    { id: 'homebanner', name: 'Homepage Banner', v: [['d', 1352, 676], ['m', 355, 580]] },
+    { id: 'generic', name: 'Generic Banner', v: [['d', 692, 464], ['m', 382, 256]] },
+    { id: 'cards', name: 'Image Block + text', v: [['d', 296, 167], ['m', 350, 197]] },
+    { id: 'mosaic', name: 'Image Mosaic', v: [['d', 300, 240], ['m', 250, 240]] },
+    { id: 'video', name: 'Video', v: [['d', 870, 490]] },
+  ]
+  // Zone sûre : marge rognée par le site de chaque côté, en fraction de l'image (x = gauche/droite, y = haut/bas).
+  // Estimation validée : 5 % à gauche et à droite, 10 % en haut et en bas.
+  const SAFE = {
+    'banner:d': { x: 0.05, y: 0.1 },
+    'banner:m': { x: 0.05, y: 0.1 },
+    'generic:d': { x: 0.05, y: 0.1 },
+    'generic:m': { x: 0.05, y: 0.1 },
+  }
+  const ICON = {
+    d: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>',
+    m: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></svg>',
+  }
+
+  const $ = (id) => document.getElementById(id)
+  const store = { get(k) { try { return localStorage.getItem(k) } catch { return null } }, set(k, v) { try { localStorage.setItem(k, v) } catch { /* stockage indisponible */ } } }
+
+  let fmt = { id: 'banner', v: 'd', w: 1440, h: 450 }
+  try { const s = JSON.parse(store.get('ldb-crop-fmt')); if (s && s.w > 0 && s.h > 0) fmt = s } catch { /* format par défaut */ }
+  let src = null // { url, name, type, size, W, H }
+  let crop = null // { w, x, y } en pixels de l'image d'origine
+  let s = 1 // échelle d'affichage
+
+  const ratio = () => fmt.w / fmt.h
+  const wMax = () => Math.min(src.W, src.H * ratio())
+  const wMin = () => Math.min(wMax(), Math.max(40, wMax() * 0.2))
+  const clamp = (c) => ({ w: c.w, x: Math.min(Math.max(0, c.x), src.W - c.w), y: Math.min(Math.max(0, c.y), src.H - c.w / ratio()) })
+  const centered = () => { const w = wMax(); return { w, x: (src.W - w) / 2, y: (src.H - w / ratio()) / 2 } }
+  // Résultat : au moins les dimensions attendues, au plus deux fois (meilleure qualité sans fichier inutilement lourd).
+  const outSize = () => { const ow = crop.w >= fmt.w ? Math.min(Math.round(crop.w), fmt.w * 2) : fmt.w; return [ow, Math.round(ow / ratio())] }
+  const fmtName = () => {
+    if (fmt.id === 'custom') return 'Custom'
+    const f = FORMATS.find((x) => x.id === fmt.id)
+    return f ? f.name + (f.v.length > 1 ? (fmt.v === 'm' ? ' · Mobile' : ' · Desktop') : '') : ''
+  }
+  const kb = (n) => (n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`)
+
+  // ---------- Formats ----------
+  function renderFormats() {
+    const box = $('formats'); box.innerHTML = ''
+    for (const f of FORMATS) {
+      const card = document.createElement('div'); card.className = 'fmt'
+      const title = document.createElement('span'); title.textContent = f.name; card.appendChild(title)
+      const vars = document.createElement('div'); vars.className = 'vars'
+      for (const [v, w, h] of f.v) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'var'
+        const label = `${v === 'm' ? 'Mobile' : 'Desktop'} ${w} × ${h}`
+        b.setAttribute('aria-label', `${f.name}, ${label}`); b.title = label
+        b.setAttribute('aria-pressed', fmt.id === f.id && fmt.v === v)
+        b.innerHTML = `${ICON[v]}<span>${w} × ${h}</span>`
+        b.onclick = () => setFormat({ id: f.id, v, w, h })
+        vars.appendChild(b)
+      }
+      card.appendChild(vars); box.appendChild(card)
+    }
+    const custom = fmt.id === 'custom'
+    $('cok').setAttribute('aria-pressed', custom)
+    if (custom) { $('cw').value = fmt.w; $('chh').value = fmt.h }
+  }
+  function setFormat(f) {
+    fmt = f; store.set('ldb-crop-fmt', JSON.stringify(f))
+    renderFormats()
+    if (src) crop = centered()
+    render()
+  }
+  const applyCustom = () => { const w = Math.round(+$('cw').value), h = Math.round(+$('chh').value); if (w >= 16 && h >= 16) setFormat({ id: 'custom', v: 'd', w, h }) }
+  $('cok').onclick = applyCustom
+  $('cw').onkeydown = $('chh').onkeydown = (e) => { if (e.key === 'Enter') applyCustom() }
+
+  // ---------- Image ----------
+  async function load(file) {
+    if (!file) return
+    if (!/^image\/(jpeg|png)$/.test(file.type)) return toast('Use a JPG or PNG image.')
+    const url = URL.createObjectURL(file), img = $('img')
+    try { img.src = url; await img.decode() } catch { URL.revokeObjectURL(url); return toast('This file can\'t be read. Use a JPG or PNG image.') }
+    if (src) URL.revokeObjectURL(src.url)
+    src = { url, name: file.name && file.name !== 'image.png' ? file.name : 'image.png', type: file.type, size: file.size, W: img.naturalWidth, H: img.naturalHeight }
+    crop = centered()
+    ;['drop'].forEach((id) => { $(id).hidden = true })
+    ;['stage', 'bar', 'pill', 'tag', 'changeBtn'].forEach((id) => { $(id).hidden = false })
+    $('dl').disabled = false
+    render()
+  }
+
+  // ---------- Affichage ----------
+  function render() {
+    $('fmtName').textContent = fmtName()
+    $('fmtDims').textContent = `${fmt.w} × ${fmt.h} px`
+    if (!src) { $('blur').hidden = true; $('dlTxt').textContent = 'Download'; return }
+    // On mesure la place disponible sans l'image, pour qu'elle ne pousse pas la zone en s'agrandissant.
+    const st = $('stage'); st.style.width = '0px'; st.style.height = '0px'
+    const area = $('area'), cs = getComputedStyle(area)
+    const aw = area.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
+    const ah = area.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)
+    s = Math.max(0.01, Math.min(aw / src.W, Math.max(240, ah) / src.H))
+    st.style.width = `${src.W * s}px`; st.style.height = `${src.H * s}px`
+    const ch = crop.w / ratio()
+    Object.assign($('frame').style, { left: `${crop.x * s}px`, top: `${crop.y * s}px`, width: `${crop.w * s}px`, height: `${ch * s}px` })
+    const sf = SAFE[`${fmt.id}:${fmt.v}`]
+    $('safew').hidden = !sf
+    $('tip').hidden = !sf
+    if (sf) { $('safew').style.setProperty('--sx', `${sf.x * 100}%`); $('safew').style.setProperty('--sy', `${sf.y * 100}%`) }
+    $('cropSz').textContent = `${Math.round(crop.w)} × ${Math.round(ch)} px`
+    const sz = $('size'); sz.min = wMin(); sz.max = wMax(); sz.value = crop.w
+    const [ow, oh] = outSize()
+    $('dlTxt').textContent = `Download ${ow} × ${oh}`
+    $('blur').hidden = !(crop.w < fmt.w)
+    $('fname').textContent = src.name
+    $('fdims').textContent = `${src.W} × ${src.H}`
+    const fits = Math.abs(src.W / src.H - ratio()) / ratio() <= 0.02 && src.W >= fmt.w
+    const tag = $('tag'); tag.textContent = fits ? 'Right size' : 'To crop'; tag.className = `tag ${fits ? 'ok' : 'no'}`
+  }
+
+  // ---------- Interactions ----------
+  let drag = null
+  const fr = $('frame')
+  fr.addEventListener('pointerdown', (e) => { fr.setPointerCapture(e.pointerId); drag = { px: e.clientX, py: e.clientY, x: crop.x, y: crop.y } })
+  fr.addEventListener('pointermove', (e) => { if (!drag) return; crop = clamp({ ...crop, x: drag.x + (e.clientX - drag.px) / s, y: drag.y + (e.clientY - drag.py) / s }); render() })
+  const end = () => { drag = null }
+  fr.addEventListener('pointerup', end); fr.addEventListener('pointercancel', end)
+
+  document.addEventListener('keydown', (e) => {
+    if (!src || /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '')) return
+    const step = e.shiftKey ? 40 : 8
+    const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key]
+    if (d) { e.preventDefault(); crop = clamp({ ...crop, x: crop.x + d[0] / s, y: crop.y + d[1] / s }); render() }
+  })
+  $('size').addEventListener('input', (e) => {
+    const w = Number(e.target.value)
+    crop = clamp({ w, x: crop.x + (crop.w - w) / 2, y: crop.y + (crop.w - w) / ratio() / 2 }); render()
+  })
+  $('reset').onclick = () => { crop = centered(); render() }
+  $('file').onchange = (e) => { load(e.target.files[0]); e.target.value = '' }
+  $('file2').onchange = (e) => { load(e.target.files[0]); e.target.value = '' }
+  window.addEventListener('resize', render)
+
+  // Glisser-déposer n'importe où, et coller une image (Ctrl+V).
+  const drop = $('drop')
+  document.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over') })
+  document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) drop.classList.remove('over') })
+  document.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); load([...(e.dataTransfer?.files || [])].find((f) => f.type.startsWith('image/'))) })
+  document.addEventListener('paste', (e) => {
+    if (e.target?.tagName === 'INPUT' && e.target.type !== 'file') return
+    const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith('image/')); if (f) { e.preventDefault(); load(f) }
+  })
+
+  // ---------- Téléchargement ----------
+  $('dl').onclick = () => {
+    if (!src) return
+    const [ow, oh] = outSize()
+    const c = document.createElement('canvas'); c.width = ow; c.height = oh
+    const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'
+    const png = src.type === 'image/png'
+    if (!png) { x.fillStyle = '#fff'; x.fillRect(0, 0, ow, oh) }
+    x.drawImage($('img'), crop.x, crop.y, crop.w, crop.w / ratio(), 0, 0, ow, oh)
+    c.toBlob((blob) => {
+      if (!blob) return
+      const base = src.name.replace(/(-cropped(-\d+x\d+)?)?\.[a-z]+$/i, '')
+      const name = `${base}-cropped-${ow}x${oh}.${png ? 'png' : 'jpg'}`
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name
+      document.body.appendChild(a); a.click(); a.remove()
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000)
+      toast(`Downloaded: ${name} (${kb(blob.size)})`)
+    }, png ? 'image/png' : 'image/jpeg', 0.92)
+  }
+
+  let tid
+  function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.add('on'); clearTimeout(tid); tid = setTimeout(() => el.classList.remove('on'), 3200) }
+
+  renderFormats(); render()
+})()
+</script>
+</body>
+</html>
