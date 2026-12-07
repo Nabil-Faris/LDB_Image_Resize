@@ -108,7 +108,18 @@ svg.i{width:18px;height:18px;flex:none}
 .drop span{font-size:14px;color:var(--work-muted)}
 
 .stage{position:relative;border-radius:6px;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.45);touch-action:none;user-select:none}
-.stage img{display:block;width:100%;height:100%;pointer-events:none}
+.stage img{position:absolute;display:block;pointer-events:none}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.stage.tr{background-color:#fff;background-image:conic-gradient(#E4E8EB 25%,transparent 0 50%,#E4E8EB 0 75%,transparent 0);background-size:16px 16px}
+.imgedge{position:absolute;outline:1.5px dashed rgba(255,255,255,.75);pointer-events:none}
+.fillrow{flex:1 1 100%;order:5;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding-top:10px;border-top:1px solid var(--work-line);font-size:13px;color:var(--work-muted)}
+.fillrow b{color:var(--cinna);font-weight:600}
+.seg{display:inline-flex;flex-wrap:wrap;gap:2px;padding:2px;border:1px solid var(--work-line);border-radius:10px}
+.seg button{height:30px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:var(--work-text);font-size:13px;font-weight:500}
+.seg button:hover{background:rgba(255,255,255,.06)}
+.seg button[aria-pressed="true"]{background:var(--sage);color:#123B2C}
+.fillrow input[type=color]{width:34px;height:30px;padding:2px;border:1px solid var(--work-line);border-radius:8px;background:transparent;cursor:pointer}
+.work.ext .area{padding-bottom:150px}
 .frame{position:absolute;border:2px solid #fff;box-shadow:0 0 0 9999px rgba(4,22,32,.62);cursor:move;touch-action:none}
 .frame:focus-visible{outline:3px solid var(--sage);outline-offset:3px}
 .frame i{position:absolute;background:rgba(255,255,255,.5);pointer-events:none}
@@ -129,7 +140,7 @@ svg.i{width:18px;height:18px;flex:none}
 .tip span{color:var(--work-muted)}.tip b{color:var(--work-text);font-weight:600}
 .frame .sz{position:absolute;left:8px;top:8px;padding:3px 8px;border-radius:6px;background:rgba(8,20,32,.72);color:#fff;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;pointer-events:none;white-space:nowrap}
 
-.bar{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);width:min(calc(100% - 40px),780px);display:flex;align-items:center;gap:12px;padding:10px 10px 10px 18px;border-radius:16px;background:rgba(9,38,54,.88);border:1px solid var(--work-line);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.bar{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);width:min(calc(100% - 40px),820px);display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:10px 10px 10px 18px;border-radius:16px;background:rgba(9,38,54,.88);border:1px solid var(--work-line);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 .bar svg{color:var(--work-muted)}
 .bar input[type=range]{flex:1;min-width:100px;accent-color:var(--sage)}
 .bar .btn:not(.primary){background:transparent;border-color:var(--work-line);color:var(--work-text)}
@@ -146,7 +157,7 @@ svg.i{width:18px;height:18px;flex:none}
   .work{min-height:78vh}
   .rail{flex:1 1 100%}
   .bar{position:static;transform:none;width:auto;margin:0 16px 16px;flex-wrap:wrap;padding:10px}.bar > svg{display:none}.bar input[type=range]{flex:1 1 100%;order:-1}.bar .btn.primary{margin-left:auto}
-  .whead{padding:14px 16px 0}.area{padding:12px 16px 16px}
+  .whead{padding:14px 16px 0}.area,.work.ext .area{padding:12px 16px 16px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -170,7 +181,7 @@ svg.i{width:18px;height:18px;flex:none}
       </div>
     </aside>
 
-    <main class="work">
+    <main class="work" id="work">
       <div class="whead">
         <div class="t"><b id="fmtName"></b><span id="fmtDims"></span></div>
         <div class="side">
@@ -197,6 +208,7 @@ svg.i{width:18px;height:18px;flex:none}
           <span>JPG or PNG</span>
         </label>
         <div class="stage" id="stage" hidden>
+          <canvas id="bg" aria-hidden="true"></canvas>
           <img id="img" alt="Image to crop">
           <div class="frame" id="frame" tabindex="0" role="group" aria-label="Crop frame: drag it, or use the arrow keys">
             <i class="g1"></i><i class="g2"></i><i class="g3"></i><i class="g4"></i>
@@ -204,17 +216,31 @@ svg.i{width:18px;height:18px;flex:none}
             <div class="safew" id="safew" hidden><i class="cut t"></i><i class="cut b"></i><i class="cut l"></i><i class="cut r"></i><div class="safe"><b>Safe zone</b></div></div>
             <span class="sz" id="cropSz"></span>
           </div>
+          <div class="imgedge" id="imgedge" hidden></div>
         </div>
       </div>
       <div class="bar" id="bar" hidden>
         <label for="size" class="sr">Frame size</label>
         <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>
         <input type="range" id="size" step="1">
+        <button class="btn" id="fit" type="button" hidden>Fit whole image</button>
+        <button class="btn" id="fitsafe" type="button" hidden title="Shrinks the image so all of it sits inside the dashed line">Fit in safe zone</button>
         <button class="btn" id="reset" type="button">Re-center</button>
         <button class="btn primary" id="dl" type="button" disabled>
           <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
           <span id="dlTxt">Download</span>
         </button>
+        <div class="fillrow" id="fillrow" hidden>
+          <span>The frame goes past your image (<b id="added"></b>). Fill the empty edges with:</span>
+          <span class="seg" role="group" aria-label="Fill the empty edges">
+            <button type="button" data-fill="white">White</button>
+            <button type="button" data-fill="edge">Edge color</button>
+            <button type="button" data-fill="stretch">Stretch edges</button>
+            <button type="button" data-fill="blur">Blurred image</button>
+            <button type="button" data-fill="none">Transparent (PNG)</button>
+          </span>
+          <input type="color" id="fillColor" aria-label="Fill color" title="Fill color">
+        </div>
       </div>
     </main>
   </div>
@@ -291,12 +317,92 @@ svg.i{width:18px;height:18px;flex:none}
   let s = 1 // échelle d'affichage
 
   const ratio = () => fmt.w / fmt.h
-  const wMax = () => Math.min(src.W, src.H * ratio())
-  const wMin = () => Math.min(wMax(), Math.max(40, wMax() * 0.2))
-  const clamp = (c) => ({ w: c.w, x: Math.min(Math.max(0, c.x), src.W - c.w), y: Math.min(Math.max(0, c.y), src.H - c.w / ratio()) })
-  const centered = () => { const w = wMax(); return { w, x: (src.W - w) / 2, y: (src.H - w / ratio()) / 2 } }
+  // Le cadre peut dépasser l'image (bords remplis) : jusqu'à contenir toute l'image, au plus 25 % plus large que le plus grand cadre intérieur.
+  const EXTRA = 1.25
+  const wIn = () => Math.min(src.W, src.H * ratio()) // plus grand cadre entièrement dans l'image
+  const wFit = () => Math.max(src.W, src.H * ratio()) // cadre qui contient toute l'image
+  const safeOf = () => SAFE[`${fmt.id}:${fmt.v}`]
+  // Cadre où toute l'image tient dans la zone sûre (Fit in safe zone) : pas de limite des 25 %.
+  const wSafe = () => { const sf = safeOf(); return sf ? Math.max(src.W / (1 - 2 * sf.x), src.H * ratio() / (1 - 2 * sf.y)) : 0 }
+  const wCap = () => Math.min(wFit(), wIn() * EXTRA)
+  const wMax = () => Math.max(wCap(), wSafe())
+  const wMin = () => Math.min(wIn(), Math.max(40, wIn() * 0.2))
+  const rng = (v, a, b) => Math.min(Math.max(v, Math.min(a, b)), Math.max(a, b))
+  const clamp = (c) => ({ w: c.w, x: rng(c.x, 0, src.W - c.w), y: rng(c.y, 0, src.H - c.w / ratio()) })
+  const centered = () => { const w = wIn(); return { w, x: (src.W - w) / 2, y: (src.H - w / ratio()) / 2 } }
+  const fitted = () => { const w = wCap(); return { w, x: (src.W - w) / 2, y: (src.H - w / ratio()) / 2 } }
+  const extended = () => crop.x < -0.5 || crop.y < -0.5 || crop.x + crop.w > src.W + 0.5 || crop.y + crop.w / ratio() > src.H + 0.5
+  // Zone affichée autour de l'image : la place que le plus grand cadre peut occuper.
+  const ext = () => { const w = Math.max(src.W, wMax()), h = Math.max(src.H, wMax() / ratio()); return { x: (src.W - w) / 2, y: (src.H - h) / 2, w, h } }
+
+  // ---------- Remplissage des bords ----------
+  let fill = ['edge', 'white', 'stretch', 'blur', 'none'].includes(store.get('ldb-crop-fill')) ? store.get('ldb-crop-fill') : 'edge'
+  let fillColor = '#ffffff', fillAuto = true, edges = { lr: '#ffffff', tb: '#ffffff' }
+  // Couleur auto : celle des bords qui seront prolongés (côtés si l'image est trop étroite, haut et bas sinon).
+  const autoColor = () => { if (fillAuto && src) { fillColor = src.W / src.H < ratio() ? edges.lr : edges.tb; $('fillColor').value = fillColor } }
+  const canFilter = (() => { try { const x = document.createElement('canvas').getContext('2d'); x.filter = 'blur(2px)'; return x.filter === 'blur(2px)' } catch { return false } })()
+  // Couleur moyenne des bords gauche et droit (lr), et haut et bas (tb).
+  function edgeColor(img) {
+    const n = 48, c = document.createElement('canvas'); c.width = n; c.height = n
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, n, n)
+    const d = x.getImageData(0, 0, n, n).data
+    const avg = (test) => {
+      let r = 0, g = 0, b = 0, k = 0
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        if (!test(i, j)) continue
+        const o = (j * n + i) * 4; if (d[o + 3] < 8) continue
+        r += d[o]; g += d[o + 1]; b += d[o + 2]; k++
+      }
+      return k ? '#' + [r, g, b].map((v) => Math.round(v / k).toString(16).padStart(2, '0')).join('') : '#ffffff'
+    }
+    return { lr: avg((i) => i < 2 || i > n - 3), tb: avg((i, j) => j < 2 || j > n - 3) }
+  }
+  // Dessine le remplissage (sans l'image) sur la zone e, en coordonnées de l'image : le contexte porte déjà l'échelle.
+  function paintFill(x, img, e, px) {
+    const W = src.W, H = src.H
+    if (fill === 'none') return
+    x.fillStyle = fill === 'white' ? '#ffffff' : fillColor; x.fillRect(e.x, e.y, e.w, e.h)
+    if (fill === 'stretch') {
+      const L = e.x, T = e.y, R = e.x + e.w, B = e.y + e.h
+      if (L < 0) x.drawImage(img, 0, 0, 1, H, L, 0, -L, H)
+      if (R > W) x.drawImage(img, W - 1, 0, 1, H, W, 0, R - W, H)
+      if (T < 0) x.drawImage(img, 0, 0, W, 1, 0, T, W, -T)
+      if (B > H) x.drawImage(img, 0, H - 1, W, 1, 0, H, W, B - H)
+      if (L < 0 && T < 0) x.drawImage(img, 0, 0, 1, 1, L, T, -L, -T)
+      if (R > W && T < 0) x.drawImage(img, W - 1, 0, 1, 1, W, T, R - W, -T)
+      if (L < 0 && B > H) x.drawImage(img, 0, H - 1, 1, 1, L, H, -L, B - H)
+      if (R > W && B > H) x.drawImage(img, W - 1, H - 1, 1, 1, W, H, R - W, B - H)
+    }
+    if (fill === 'blur') {
+      // Copie agrandie et floutée de l'image, centrée sur elle, qui couvre toute la zone.
+      const k = 1.12 * Math.max(1, 2 * Math.max(-e.x, e.x + e.w - W) / W + 1, 2 * Math.max(-e.y, e.y + e.h - H) / H + 1)
+      const bw = W * k, bh = H * k, bx = (W - bw) / 2, by = (H - bh) / 2
+      if (canFilter) {
+        x.save(); x.filter = `blur(${Math.max(4, Math.round(Math.max(W, H) * 0.03 * px))}px)`
+        x.drawImage(img, bx, by, bw, bh); x.restore()
+      } else {
+        const t = document.createElement('canvas'); t.width = 24; t.height = Math.max(1, Math.round(24 * H / W))
+        t.getContext('2d').drawImage(img, 0, 0, t.width, t.height)
+        x.save(); x.imageSmoothingQuality = 'high'; x.drawImage(t, bx, by, bw, bh); x.restore()
+      }
+    }
+  }
+  let bgKey = ''
+  function paintPreview() {
+    const st = $('stage'), cv = $('bg'), e = ext()
+    st.classList.toggle('tr', fill === 'none')
+    $('fillColor').hidden = fill !== 'edge'
+    const dpr = Math.min(2, window.devicePixelRatio || 1), cw = Math.round(e.w * s * dpr), chh = Math.round(e.h * s * dpr)
+    const key = [src.url, fill, fillColor, cw, chh].join('|'); if (key === bgKey) return; bgKey = key
+    cv.width = cw; cv.height = chh
+    const x = cv.getContext('2d'); x.clearRect(0, 0, cw, chh)
+    if (e.w <= src.W + 0.5 && e.h <= src.H + 0.5) return
+    const k = cw / e.w; x.setTransform(k, 0, 0, k, -e.x * k, -e.y * k)
+    paintFill(x, $('img'), e, k)
+  }
   // Résultat : au moins les dimensions attendues, au plus deux fois (meilleure qualité sans fichier inutilement lourd).
-  const outSize = () => { const ow = crop.w >= fmt.w ? Math.min(Math.round(crop.w), fmt.w * 2) : fmt.w; return [ow, Math.round(ow / ratio())] }
+  // Cadre qui dépasse l'image : sortie à la taille exacte du composant (les bords remplis ne gagnent rien à être plus grands).
+  const outSize = () => { if (src && extended()) return [fmt.w, fmt.h]; const ow = crop.w >= fmt.w ? Math.min(Math.round(crop.w), fmt.w * 2) : fmt.w; return [ow, Math.round(ow / ratio())] }
   const fmtName = () => {
     if (fmt.id === 'custom') return 'Custom'
     const f = FORMATS.find((x) => x.id === fmt.id)
@@ -343,7 +449,7 @@ svg.i{width:18px;height:18px;flex:none}
   function setFormat(f) {
     fmt = f; store.set('ldb-crop-fmt', JSON.stringify(f))
     renderFormats()
-    if (src) crop = centered()
+    if (src) { autoColor(); crop = centered() }
     render()
   }
   const applyCustom = () => { const w = Math.round(+$('cw').value), h = Math.round(+$('chh').value); if (w >= 16 && h >= 16) setFormat({ id: 'custom', v: 'd', w, h }) }
@@ -358,7 +464,8 @@ svg.i{width:18px;height:18px;flex:none}
     try { img.src = url; await img.decode() } catch { URL.revokeObjectURL(url); return toast('This file can\'t be read. Use a JPG or PNG image.') }
     if (src) URL.revokeObjectURL(src.url)
     src = { url, name: file.name && file.name !== 'image.png' ? file.name : 'image.png', type: file.type, size: file.size, W: img.naturalWidth, H: img.naturalHeight }
-    crop = centered()
+    edges = edgeColor(img); fillAuto = true; bgKey = ''
+    autoColor(); crop = centered()
     ;['drop'].forEach((id) => { $(id).hidden = true })
     ;['stage', 'bar', 'pill', 'tag', 'changeBtn'].forEach((id) => { $(id).hidden = false })
     $('dl').disabled = false
@@ -372,18 +479,36 @@ svg.i{width:18px;height:18px;flex:none}
     if (!src) { $('blur').hidden = true; $('dlTxt').textContent = 'Download'; return }
     // On mesure la place disponible sans l'image, pour qu'elle ne pousse pas la zone en s'agrandissant.
     const st = $('stage'); st.style.width = '0px'; st.style.height = '0px'
+    const isExt = extended()
+    $('fillrow').hidden = !isExt; $('fit').hidden = !(wFit() > wIn() + 1); $('fitsafe').hidden = !safeOf()
+    $('work').classList.toggle('ext', isExt)
     const area = $('area'), cs = getComputedStyle(area)
     const aw = area.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
     const ah = area.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)
-    s = Math.max(0.01, Math.min(aw / src.W, Math.max(240, ah) / src.H))
-    st.style.width = `${src.W * s}px`; st.style.height = `${src.H * s}px`
+    const e = ext()
+    s = Math.max(0.01, Math.min(aw / e.w, Math.max(240, ah) / e.h))
+    st.style.width = `${e.w * s}px`; st.style.height = `${e.h * s}px`
+    const ox = -e.x * s, oy = -e.y * s
+    Object.assign($('img').style, { left: `${ox}px`, top: `${oy}px`, width: `${src.W * s}px`, height: `${src.H * s}px` })
+    Object.assign($('imgedge').style, { left: `${ox}px`, top: `${oy}px`, width: `${src.W * s}px`, height: `${src.H * s}px` })
+    $('imgedge').hidden = !isExt
+    paintPreview()
     const ch = crop.w / ratio()
-    Object.assign($('frame').style, { left: `${crop.x * s}px`, top: `${crop.y * s}px`, width: `${crop.w * s}px`, height: `${ch * s}px` })
+    Object.assign($('frame').style, { left: `${ox + crop.x * s}px`, top: `${oy + crop.y * s}px`, width: `${crop.w * s}px`, height: `${ch * s}px` })
+    if (isExt) {
+      const ax = Math.max(0, -crop.x) + Math.max(0, crop.x + crop.w - src.W), ay = Math.max(0, -crop.y) + Math.max(0, crop.y + ch - src.H)
+      const sc = outSize()[0] / crop.w, parts = []
+      if (ax > 0.5) parts.push(`${Math.round(ax * sc)} px in width`)
+      if (ay > 0.5) parts.push(`${Math.round(ay * sc)} px in height`)
+      $('added').textContent = `${parts.join(', ')} added`
+    }
+    document.querySelectorAll('[data-fill]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.fill === fill))
     const sf = SAFE[`${fmt.id}:${fmt.v}`]
     $('safew').hidden = !sf
     $('tip').hidden = !sf
     if (sf) { $('safew').style.setProperty('--sx', `${sf.x * 100}%`); $('safew').style.setProperty('--sy', `${sf.y * 100}%`) }
-    $('cropSz').textContent = `${Math.round(crop.w)} × ${Math.round(ch)} px`
+    if (isExt) { const [qw, qh] = outSize(), k = qw / crop.w; $('cropSz').textContent = `Image ${Math.round(src.W * k)} × ${Math.round(src.H * k)} in ${qw} × ${qh} px` }
+    else $('cropSz').textContent = `${Math.round(crop.w)} × ${Math.round(ch)} px`
     const sz = $('size'); sz.min = wMin(); sz.max = wMax(); sz.value = crop.w
     const [ow, oh] = outSize()
     $('dlTxt').textContent = `Download ${ow} × ${oh}`
@@ -413,6 +538,16 @@ svg.i{width:18px;height:18px;flex:none}
     crop = clamp({ w, x: crop.x + (crop.w - w) / 2, y: crop.y + (crop.w - w) / ratio() / 2 }); render()
   })
   $('reset').onclick = () => { crop = centered(); render() }
+  $('fit').onclick = () => {
+    crop = fitted(); render()
+    if (wCap() < wFit() - 1) toast('This image is too far from the format: edges are limited, so part of it is still cropped.')
+  }
+  $('fitsafe').onclick = () => {
+    const w = wSafe(); crop = { w, x: (src.W - w) / 2, y: (src.H - w / ratio()) / 2 }
+    fill = 'white'; store.set('ldb-crop-fill', fill); render()
+  }
+  document.querySelectorAll('[data-fill]').forEach((b) => { b.onclick = () => { fill = b.dataset.fill; store.set('ldb-crop-fill', fill); render() } })
+  $('fillColor').addEventListener('input', (e) => { fillColor = e.target.value; fillAuto = false; render() })
   $('file').onchange = (e) => { load(e.target.files[0]); e.target.value = '' }
   $('file2').onchange = (e) => { load(e.target.files[0]); e.target.value = '' }
   window.addEventListener('resize', render)
@@ -433,9 +568,11 @@ svg.i{width:18px;height:18px;flex:none}
     const [ow, oh] = outSize()
     const c = document.createElement('canvas'); c.width = ow; c.height = oh
     const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'
-    const png = src.type === 'image/png'
+    const isExt = extended(), png = src.type === 'image/png' || (isExt && fill === 'none')
     if (!png) { x.fillStyle = '#fff'; x.fillRect(0, 0, ow, oh) }
-    x.drawImage($('img'), crop.x, crop.y, crop.w, crop.w / ratio(), 0, 0, ow, oh)
+    const k = ow / crop.w; x.setTransform(k, 0, 0, k, -crop.x * k, -crop.y * k)
+    if (isExt) paintFill(x, $('img'), ext(), k)
+    x.drawImage($('img'), 0, 0, src.W, src.H)
     c.toBlob((blob) => {
       if (!blob) return
       const base = src.name.replace(/(-cropped(-\d+x\d+)?)?\.[a-z]+$/i, '')
