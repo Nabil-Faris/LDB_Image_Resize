@@ -1,0 +1,10 @@
+# Block everything by default: only the files of the website can be published.
+*
+!.gitignore
+!index.html
+!guide.html
+!README.md
+!images/
+!images/*.png
+!images/*.jpg
+!images/*.svg

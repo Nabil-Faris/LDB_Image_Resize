@@ -1,0 +1,746 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LDB Image Cropper</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230F2B46'/%3E%3Ctext x='16' y='21' font-family='Arial' font-weight='700' font-size='11' fill='white' text-anchor='middle'%3ELDB%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<!--
+  LDB Image Cropper — outil autonome de recadrage aux formats du site LDB Pro (interface en anglais).
+  Même logique que le bouton « Recadrer » de LDB Brief Builder : cadre aux bonnes proportions,
+  déplaçable (souris, doigt, flèches), taille réglable, résultat redimensionné aux dimensions attendues
+  (au moins la taille attendue, au plus deux fois), sans compression (JPEG qualité 0,92 ou PNG).
+  Tout se passe dans le navigateur : aucune image n'est envoyée nulle part.
+  Formats : mêmes valeurs que app/src/catalog/components.json (à mettre à jour ensemble).
+-->
+<style>
+:root{
+  --ink:#0F2B46;--text:#3E4C59;--muted:#5C6B79;--line:#DEE5EB;--surface:#fff;--surface-2:#F4F6F8;
+  --accent:#005E84;--sage:#B5DECC;--cinna:#EEB480;--work:#062130;--work-dot:#11364A;--work-text:#EEF5F8;--work-muted:#A3BDC9;--work-line:#21485C;
+  --f-body:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-head:"Barlow Semi Condensed","Barlow",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--surface-2);color:var(--text);font:15px/1.5 var(--f-body);-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+svg.i{width:18px;height:18px;flex:none}
+
+.app{height:100vh;display:flex;flex-direction:column}
+.brand{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.guide{padding:5px 10px;border:1px solid var(--line);border-radius:8px;color:var(--accent);font-size:13px;font-weight:600;text-decoration:none}
+.guide:hover{border-color:var(--accent);background:#EEF7F2}
+
+.wm{display:flex;align-items:center;gap:10px;font:600 20px/1 var(--f-head);color:var(--ink)}
+.wm .mk{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;background:var(--accent);color:#fff;font:700 11px/1 Arial,sans-serif}
+.wm em{font-style:normal;color:var(--accent)}
+.file{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid var(--work-line);font-size:13px;max-width:100%;min-width:0;color:var(--work-muted)}
+.pill svg{color:var(--work-muted)}
+.pill b{color:var(--work-text);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px}
+.pill span{white-space:nowrap;font-variant-numeric:tabular-nums}
+.tag{padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.tag.no{background:var(--cinna);color:#5A3210}
+.tag.ok{background:var(--sage);color:#1E5640}
+.btn{position:relative;height:44px;padding:0 16px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font-weight:500;display:inline-flex;align-items:center;gap:8px;transition:transform .1s,border-color .15s,background-color .15s}
+.btn:hover{border-color:#C7D2DB}
+.btn:active{transform:scale(.97)}
+.btn.primary{border:0;background:var(--accent);color:#fff;font-weight:600}
+.btn.primary:hover{background:#004E6E}
+.btn.sm{height:36px;padding:0 12px;font-size:13px}
+.btn[disabled]{opacity:.45;cursor:not-allowed;transform:none}
+.btn input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+
+/* Corps */
+.body{flex:1;display:flex;min-height:0;overflow:hidden}
+.rail{position:relative;flex:0 0 280px;max-width:280px;background:var(--surface);border-right:1px solid var(--line);padding:22px 18px;display:flex;flex-direction:column;gap:16px;overflow-y:auto;max-height:100%}
+.rail h1{margin:0;font:600 13px/1.2 var(--f-body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.fmts{display:flex;flex-direction:column;gap:6px}
+.fmt{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:12px;background:var(--surface-2)}
+.fmt > span{font-weight:600;font-size:14px;color:var(--ink)}
+.fh{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.fh > span{font-weight:600;font-size:14px;color:var(--ink)}
+.peek{flex:none;display:inline-flex;align-items:center;gap:5px;padding:3px 3px 3px 7px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--muted);font-size:12px;font-weight:500;transition:border-color .15s,transform .1s}
+.peek:hover{border-color:#C7D2DB}.peek:active{transform:scale(.97)}
+.peek svg{display:block;width:34px;height:22px}
+.peek[aria-expanded="true"]{border-color:var(--accent);color:var(--accent);background:#EEF7F2}
+.ex{display:grid;gap:8px;padding:10px;border-radius:10px;background:var(--surface);border:1px solid var(--line)}
+.ex svg{display:block;width:100%;height:auto}
+.ex p{margin:0;font-size:13px;line-height:1.4;color:var(--text)}
+.ex p b{color:var(--accent);font-weight:600}
+.vars{display:flex;gap:6px;flex-wrap:wrap}
+.var{min-height:36px;padding:6px 12px;border-radius:9px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:13px;font-weight:500;display:inline-flex;gap:7px;align-items:center;font-variant-numeric:tabular-nums;transition:transform .1s,background-color .15s,border-color .15s}
+.var svg{width:16px;height:16px;color:var(--muted)}
+.var:hover{border-color:#C7D2DB}
+.var:active{transform:scale(.97)}
+.var[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.var[aria-pressed="true"] svg{color:#fff}
+.custom{display:flex;flex-direction:column;gap:8px;padding-top:4px}
+.custom > span{font-weight:600;font-size:14px;color:var(--ink)}
+.custom div{display:flex;gap:6px;align-items:center}
+.custom input{width:0;flex:1;height:40px;border:1px solid var(--line);border-radius:9px;padding:0 10px;background:var(--surface);font-variant-numeric:tabular-nums}
+.custom div > span{color:var(--muted)}
+.custom .var{height:40px}
+
+/* Espace de travail */
+.work{flex:999 1 560px;min-width:0;min-height:0;position:relative;display:flex;flex-direction:column;background-color:var(--work);background-image:radial-gradient(var(--work-dot) 1px,transparent 1.2px);background-size:22px 22px;color:var(--work-text)}
+.whead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 12px;padding:14px 20px 0;min-height:56px}
+.whead .side{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:10px;margin-left:auto}
+.whead .btn{background:transparent;border-color:var(--work-line);color:var(--work-text)}
+.whead .btn:hover{border-color:#3C6A80}
+.whead .t{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.whead .t b{font:600 22px/1.2 var(--f-head);color:var(--work-text)}
+.whead .t span{font-size:14px;color:var(--work-muted);font-variant-numeric:tabular-nums}
+.blur{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:rgba(238,180,128,.16);border:1px solid rgba(238,180,128,.4);color:var(--cinna);font-size:13px;font-weight:500}
+.blur svg{width:16px;height:16px}
+.area{flex:1;min-height:0;display:grid;place-items:center;padding:12px 20px 96px}
+
+.drop{position:relative;width:min(100%,880px);aspect-ratio:16/9;max-height:100%;display:grid;place-content:center;justify-items:center;gap:8px;text-align:center;border:1.5px dashed var(--work-line);border-radius:18px;background:rgba(255,255,255,.02);cursor:pointer;padding:24px;transition:border-color .15s,background-color .15s}
+.drop:hover,.drop.over{border-color:var(--sage);background:rgba(181,222,204,.06)}
+.drop input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.drop svg{width:40px;height:40px;color:var(--sage)}
+.drop b{font:600 22px/1.25 var(--f-head)}
+.drop span{font-size:14px;color:var(--work-muted)}
+
+.stage{position:relative;border-radius:6px;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.45);touch-action:none;user-select:none}
+.stage img{position:absolute;display:block;pointer-events:none}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.stage.tr{background-color:#fff;background-image:conic-gradient(#E4E8EB 25%,transparent 0 50%,#E4E8EB 0 75%,transparent 0);background-size:16px 16px}
+.imgedge{position:absolute;outline:1.5px dashed rgba(255,255,255,.75);pointer-events:none}
+.fillrow{flex:1 1 100%;order:5;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding-top:10px;border-top:1px solid var(--work-line);font-size:13px;color:var(--work-muted)}
+.fillrow b{color:var(--cinna);font-weight:600}
+.seg{display:inline-flex;flex-wrap:wrap;gap:2px;padding:2px;border:1px solid var(--work-line);border-radius:10px}
+.seg button{height:30px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:var(--work-text);font-size:13px;font-weight:500}
+.seg button:hover{background:rgba(255,255,255,.06)}
+.seg button[aria-pressed="true"]{background:var(--sage);color:#123B2C}
+.fillrow input[type=color]{width:34px;height:30px;padding:2px;border:1px solid var(--work-line);border-radius:8px;background:transparent;cursor:pointer}
+.work.on .area{padding-bottom:150px}
+.work.ext .area{padding-bottom:238px}
+.qrow{flex:1 1 100%;order:4;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;font-size:13px;color:var(--work-muted)}
+.frame{position:absolute;border:2px solid #fff;box-shadow:0 0 0 9999px rgba(4,22,32,.62);cursor:move;touch-action:none}
+.frame:focus-visible{outline:3px solid var(--sage);outline-offset:3px}
+.frame i{position:absolute;background:rgba(255,255,255,.5);pointer-events:none}
+.frame .g1,.frame .g2{top:0;bottom:0;width:1px}.frame .g1{left:33.333%}.frame .g2{left:66.666%}
+.frame .g3,.frame .g4{left:0;right:0;height:1px}.frame .g3{top:33.333%}.frame .g4{top:66.666%}
+.frame u{position:absolute;width:10px;height:10px;border-radius:2px;background:#fff;pointer-events:none}
+.frame .c1{left:-6px;top:-6px}.frame .c2{right:-6px;top:-6px}.frame .c3{left:-6px;bottom:-6px}.frame .c4{right:-6px;bottom:-6px}
+.safew{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.safew{--sx:5%;--sy:10%}
+.frame .cut{position:absolute;background-color:rgba(70,78,88,.62);background-image:repeating-linear-gradient(-45deg,rgba(255,255,255,.6) 0 1.5px,transparent 1.5px 9px)}
+.frame .cut.t,.frame .cut.b{left:0;right:0;height:var(--sy)}.frame .cut.t{top:0}.frame .cut.b{bottom:0}
+.frame .cut.l,.frame .cut.r{top:var(--sy);bottom:var(--sy);width:var(--sx)}.frame .cut.l{left:0}.frame .cut.r{right:0}
+.safe{position:absolute;inset:var(--sy) var(--sx);border:1.5px dashed rgba(255,255,255,.95)}
+.safe b{position:absolute;right:6px;bottom:6px;padding:3px 8px;border-radius:6px;background:rgba(8,20,32,.72);color:#fff;font-size:12px;font-weight:600;white-space:nowrap}
+.tip{position:relative;display:flex;align-items:center;gap:12px;max-width:520px;margin:0;padding:10px 14px;border-radius:12px;background:#0D2D3E;border:1px solid var(--work-line);font-size:13px;line-height:1.4;color:var(--work-text)}
+.tip::after{content:"";position:absolute;left:28px;bottom:-7px;width:12px;height:12px;background:#0D2D3E;border-right:1px solid var(--work-line);border-bottom:1px solid var(--work-line);transform:rotate(45deg)}
+.tip .sw{flex:none;width:30px;height:30px;border-radius:6px;background-color:rgba(70,78,88,.9);background-image:repeating-linear-gradient(-45deg,rgba(255,255,255,.7) 0 1.5px,transparent 1.5px 6px)}
+.tip span{color:var(--work-muted)}.tip b{color:var(--work-text);font-weight:600}
+.frame .sz{position:absolute;left:8px;top:8px;padding:3px 8px;border-radius:6px;background:rgba(8,20,32,.72);color:#fff;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;pointer-events:none;white-space:nowrap}
+
+.bar{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);width:min(calc(100% - 40px),820px);display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:10px 10px 10px 18px;border-radius:16px;background:rgba(9,38,54,.88);border:1px solid var(--work-line);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.bar svg{color:var(--work-muted)}
+.bar input[type=range]{flex:1;min-width:100px;accent-color:var(--sage)}
+.bar .btn:not(.primary){background:transparent;border-color:var(--work-line);color:var(--work-text)}
+.bar .btn.primary{padding:0 18px}
+.bar .btn:not(.primary):hover{border-color:#3C6A80}
+
+.qrow .btn{margin-left:auto}
+.all{width:min(1000px,calc(100vw - 32px));max-height:calc(100dvh - 32px);padding:0;border:0;border-radius:18px;background:var(--surface);color:var(--text);overflow:hidden}
+.all[open]{display:flex;flex-direction:column}
+.all::backdrop{background:rgba(4,22,32,.72)}
+.all header,.all footer{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:16px 20px}
+.all header{border-bottom:1px solid var(--line)}.all footer{border-top:1px solid var(--line)}
+.all h2{margin:0;font:600 22px/1.2 var(--f-head);color:var(--ink);flex:1 1 100%}
+.all .opt{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.all .seg{border-color:var(--line)}.all .seg button{color:var(--ink)}.all .seg button:hover{background:var(--surface-2)}.all .seg button[aria-pressed="true"]{background:var(--sage);color:#123B2C}
+.all footer .btn:first-of-type{margin-left:auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));gap:12px;padding:16px 20px;overflow-y:auto;min-height:0}
+.cell{display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);cursor:pointer;font-size:12px;color:var(--muted)}
+.cell .pic{display:grid;place-items:center;height:100px}
+.cell canvas{max-width:100%;max-height:100px;box-shadow:0 0 0 1px #C7D2DB}
+.cell canvas.tr{background:#fff conic-gradient(#E4E8EB 25%,transparent 0 50%,#E4E8EB 0 75%,transparent 0) 0 0/12px 12px}
+.cell .nm{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--ink)}
+.cell .nm svg{width:15px;height:15px;flex:none;color:var(--muted)}
+.cell input{margin:0 0 0 auto;width:17px;height:17px;accent-color:var(--accent)}
+.cell:has(input:not(:checked)) .pic{opacity:.35}
+.toast{position:fixed;left:50%;top:20px;transform:translateX(-50%) translateY(-12px);opacity:0;background:var(--ink);color:#fff;border-radius:12px;padding:10px 16px;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.25);transition:opacity .2s,transform .25s cubic-bezier(.23,1,.32,1);pointer-events:none;max-width:calc(100vw - 32px);z-index:10}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+
+@media (max-width:900px){
+  .app{height:auto;min-height:100vh}
+  .body{flex-wrap:wrap;overflow:visible}
+  .rail{max-width:none;border-right:0;border-bottom:1px solid var(--line);max-height:none}
+  .work{min-height:78vh}
+  .rail{flex:1 1 100%}
+  .bar{position:static;transform:none;width:auto;margin:0 16px 16px;flex-wrap:wrap;padding:10px}.bar > svg{display:none}.bar input[type=range]{flex:1 1 100%;order:-1}.bar .btn.primary{margin-left:auto}
+  .whead{padding:14px 16px 0}.area,.work.on .area,.work.ext .area{padding:12px 16px 16px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="body">
+    <aside class="rail" aria-labelledby="fmt-h">
+      <div class="brand"><span class="wm"><span class="mk">LDB</span>Image <em>Cropper</em></span><a class="guide" id="guide" href="https://nabil-faris.github.io/LDB_Image_Resize/guide.html" target="_blank" rel="noopener" title="How to use this tool (opens in a new tab)">Guide</a></div>
+      <h1 id="fmt-h">Format</h1>
+      <div class="fmts" id="formats"></div>
+      <div class="custom">
+        <span>Custom</span>
+        <div>
+          <label for="cw" class="sr">Width</label><input id="cw" type="number" min="16" max="8000" inputmode="numeric" placeholder="Width">
+          <span>×</span>
+          <label for="chh" class="sr">Height</label><input id="chh" type="number" min="16" max="8000" inputmode="numeric" placeholder="Height">
+          <button type="button" class="var" id="cok" aria-pressed="false">OK</button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="work" id="work">
+      <div class="whead">
+        <div class="t"><b id="fmtName"></b><span id="fmtDims"></span></div>
+        <div class="side">
+          <div class="file">
+      <span class="pill" id="pill" hidden>
+        <svg class="i" viewBox="0 0 24 24" fill="none" stroke="#6F7F8E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>
+        <b id="fname"></b><span id="fdims"></span>
+      </span>
+      <span class="tag" id="tag" hidden></span>
+          </div>
+          <label class="btn sm" id="changeBtn" hidden>Change image<input type="file" id="file2" accept="image/jpeg,image/png"></label>
+        </div>
+        <span class="blur" id="blur" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+          May look blurry
+        </span>
+        <p class="tip" id="tip" hidden><i class="sw" aria-hidden="true"></i><span><b>Hatched edges may be cut off</b> on some screens, as the site adjusts the banner to the screen size. Keep text, logos and key details inside the dashed line.</span></p>
+      </div>
+      <div class="area" id="area">
+        <label class="drop" id="drop">
+          <input type="file" id="file" accept="image/jpeg,image/png">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg>
+          <b>Drop, paste or choose an image</b>
+          <span>JPG or PNG</span>
+        </label>
+        <div class="stage" id="stage" hidden>
+          <canvas id="bg" aria-hidden="true"></canvas>
+          <img id="img" alt="Image to crop">
+          <div class="frame" id="frame" tabindex="0" role="group" aria-label="Crop frame: drag it, or use the arrow keys">
+            <i class="g1"></i><i class="g2"></i><i class="g3"></i><i class="g4"></i>
+            <u class="c1"></u><u class="c2"></u><u class="c3"></u><u class="c4"></u>
+            <div class="safew" id="safew" hidden><i class="cut t"></i><i class="cut b"></i><i class="cut l"></i><i class="cut r"></i><div class="safe"><b>Safe zone</b></div></div>
+            <span class="sz" id="cropSz"></span>
+          </div>
+          <div class="imgedge" id="imgedge" hidden></div>
+        </div>
+      </div>
+      <div class="bar" id="bar" hidden>
+        <label for="size" class="sr">Frame size</label>
+        <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>
+        <input type="range" id="size" step="1">
+        <button class="btn" id="fit" type="button" hidden>Fit whole image</button>
+        <button class="btn" id="fitsafe" type="button" hidden title="Shrinks the image so all of it sits inside the dashed line">Fit in safe zone</button>
+        <button class="btn" id="reset" type="button">Re-center</button>
+        <button class="btn primary" id="dl" type="button" disabled>
+          <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
+          <span id="dlTxt">Download</span>
+        </button>
+        <div class="qrow">
+          <span id="qlabel">Quality</span>
+          <span class="seg" role="group" aria-labelledby="qlabel">
+            <button type="button" data-q="1">Standard</button>
+            <button type="button" data-q="2">High</button>
+            <button type="button" data-q="4">Max</button>
+          </span>
+          <span id="qnote"></span>
+          <button class="btn sm" id="allBtn" type="button">Download all formats</button>
+        </div>
+        <div class="fillrow" id="fillrow" hidden>
+          <span>The frame goes past your image (<b id="added"></b>). Fill the empty edges with:</span>
+          <span class="seg" role="group" aria-label="Fill the empty edges">
+            <button type="button" data-fill="white">White</button>
+            <button type="button" data-fill="edge">Edge color</button>
+            <button type="button" data-fill="stretch">Stretch edges</button>
+            <button type="button" data-fill="blur">Blurred image</button>
+            <button type="button" data-fill="none">Transparent (PNG)</button>
+          </span>
+          <input type="color" id="fillColor" aria-label="Fill color" title="Fill color">
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+<dialog class="all" id="all" aria-labelledby="allT">
+  <header>
+    <h2 id="allT">Download all formats</h2>
+    <div class="opt"><span>Image</span><span class="seg" role="group" aria-label="Image framing">
+      <button type="button" data-mode="whole">Whole image</button>
+      <button type="button" data-mode="crop">Fill the frame</button>
+    </span></div>
+    <div class="opt" id="allFill"><span>Empty edges</span><span class="seg" role="group" aria-label="Fill the empty edges">
+      <button type="button" data-fill="white">White</button>
+      <button type="button" data-fill="edge">Edge color</button>
+      <button type="button" data-fill="stretch">Stretch</button>
+      <button type="button" data-fill="blur">Blurred</button>
+      <button type="button" data-fill="none">Transparent</button>
+    </span></div>
+    <div class="opt"><span>Quality</span><span class="seg" role="group" aria-label="Quality">
+      <button type="button" data-q="1">Standard</button>
+      <button type="button" data-q="2">High</button>
+      <button type="button" data-q="4">Max</button>
+    </span></div>
+  </header>
+  <div class="grid" id="grid"></div>
+  <footer>
+    <span id="allNote"></span>
+    <button class="btn" id="allClose" type="button">Close</button>
+    <button class="btn primary" id="zipBtn" type="button">Download ZIP</button>
+  </footer>
+</dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  'use strict'
+  // Formats d'images du site LDB Pro (noms des composants Sitecore).
+  const FORMATS = [
+    { id: 'thumb', name: 'Page thumbnail', v: [['d', 270, 165]] },
+    { id: 'banner', name: 'Banner', v: [['d', 1440, 450], ['m', 600, 600]] },
+    { id: 'homebanner', name: 'Homepage Banner', v: [['d', 1352, 676], ['m', 355, 580]] },
+    { id: 'generic', name: 'Generic Banner', v: [['d', 692, 464], ['m', 382, 256]] },
+    { id: 'cards', name: 'Image Block + text', v: [['d', 296, 167], ['m', 350, 197]] },
+    { id: 'mosaic', name: 'Image Mosaic', v: [['d', 300, 240], ['m', 250, 240]] },
+    { id: 'video', name: 'Video', v: [['d', 870, 490]] },
+  ]
+  // Zone sûre : marge rognée par le site de chaque côté, en fraction de l'image (x = gauche/droite, y = haut/bas).
+  // Estimation validée : 5 % à gauche et à droite, 10 % en haut et en bas.
+  const SAFE = {
+    'banner:d': { x: 0.05, y: 0.1 }, // mesuré : ~6 % coupés en haut et en bas, rien sur les côtés (marge gardée pour les petits écrans)
+    'banner:m': { x: 0.05, y: 0.1 },
+    'generic:d': { x: 0.1, y: 0 }, // mesuré sur le site : ~8 % coupés à gauche et à droite, rien en haut et en bas
+    'generic:m': { x: 0.05, y: 0.1 },
+  }
+  // Schémas des composants (dessinés d'après le site, sans contenu réel). Zone image = couleur, le reste en gris.
+  const IMG = 'fill="#B5DECC" stroke="#005E84" stroke-width="2"', GR = 'fill="#D5DDE4"', BT = 'fill="#8FA3B5"'
+  const pcard = (x) => `<rect x="${x}" y="8" width="60" height="84" rx="4" fill="#fff" stroke="#D5DDE4"/><rect x="${x + 4}" y="12" width="52" height="29" rx="2" ${IMG}/><rect x="${x + 6}" y="48" width="44" height="4" rx="2" ${GR}/><rect x="${x + 6}" y="57" width="34" height="3" rx="1.5" ${GR}/><rect x="${x + 6}" y="78" width="26" height="7" rx="3.5" ${BT}/>`
+  const tile = (x) => `<rect x="${x}" y="28" width="46" height="62" rx="4" fill="#fff" stroke="#D5DDE4"/><rect x="${x + 3}" y="31" width="40" height="32" rx="3" ${IMG}/><rect x="${x + 5}" y="72" width="24" height="5" rx="2.5" ${GR}/>`
+  const SCHEMA = {
+    thumb: {
+      svg: `<svg viewBox="0 0 208 100" aria-hidden="true"><rect x="0" y="0" width="208" height="100" rx="6" fill="#F4F6F8"/><rect x="14" y="14" width="56" height="72" rx="4" fill="#fff" stroke="#D5DDE4"/><rect x="18" y="18" width="48" height="29" rx="2" fill="#E3E9EE"/><rect x="20" y="54" width="38" height="4" rx="2" ${GR}/><rect x="20" y="62" width="28" height="3" rx="1.5" ${GR}/><rect x="76" y="10" width="56" height="80" rx="4" fill="#fff" stroke="#005E84" stroke-width="1.5"/><rect x="80" y="14" width="48" height="29" rx="2" ${IMG}/><rect x="82" y="51" width="38" height="4" rx="2" fill="#8FA3B5"/><rect x="82" y="59" width="28" height="3" rx="1.5" ${GR}/><rect x="138" y="14" width="56" height="72" rx="4" fill="#fff" stroke="#D5DDE4"/><rect x="142" y="18" width="48" height="29" rx="2" fill="#E3E9EE"/><rect x="144" y="54" width="38" height="4" rx="2" ${GR}/><rect x="144" y="62" width="28" height="3" rx="1.5" ${GR}/></svg>`,
+      txt: '<b>Your image</b> is the small preview of your page, shown with its title wherever the page is listed on the site.',
+    },
+    video: {
+      svg: `<svg viewBox="0 0 208 100" aria-hidden="true"><rect x="0" y="0" width="208" height="100" rx="6" fill="#F4F6F8"/><rect x="25" y="6" width="158" height="88" rx="4" ${IMG}/><circle cx="104" cy="48" r="13" fill="#005E84"/><path d="M100 42l10 6-10 6z" fill="#fff"/><rect x="33" y="84" width="142" height="2" rx="1" fill="#fff"/><rect x="33" y="84" width="40" height="2" rx="1" fill="#005E84"/></svg>`,
+      txt: '<b>Your image</b> is the cover shown before the video plays, like a YouTube thumbnail. A play button sits in the center.',
+    },
+    homebanner: {
+      svg: `<svg viewBox="0 0 208 100" aria-hidden="true"><rect x="0" y="0" width="208" height="100" rx="6" fill="#F4F6F8"/><rect x="5" y="6" width="198" height="88" rx="4" ${IMG}/><rect x="14" y="40" width="14" height="3" rx="1.5" fill="#fff"/><rect x="14" y="47" width="74" height="9" rx="4" fill="#fff"/><path d="M15 76l5 3-5 3z" fill="#fff"/><rect x="24" y="76" width="1.6" height="6" fill="#fff"/><rect x="27" y="76" width="1.6" height="6" fill="#fff"/><rect x="14" y="86" width="70" height="1.6" rx=".8" fill="#fff"/></svg>`,
+      txt: '<b>Your image</b> fills the top of the homepage, as one slide of a carousel. The site adds a date and a large title on the left, and slide controls at the bottom, so keep those areas calm.',
+    },
+    generic: {
+      svg: `<svg viewBox="0 0 208 100" aria-hidden="true"><rect x="0" y="0" width="208" height="100" rx="6" fill="#F4F6F8"/><rect x="12" y="30" width="20" height="5" rx="1" ${GR}/><rect x="12" y="41" width="62" height="6" rx="3" fill="#8FA3B5"/><rect x="12" y="52" width="78" height="3" rx="1.5" ${GR}/><rect x="12" y="58" width="64" height="3" rx="1.5" ${GR}/><rect x="12" y="67" width="22" height="8" rx="4" fill="none" stroke="#8FA3B5" stroke-width="1.5"/><rect x="104" y="16" width="96" height="68" rx="5" ${IMG}/><path d="M138 50h28M138 50l5-4M138 50l5 4M166 50l-5-4M166 50l-5 4" stroke="#005E84" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>`,
+      txt: '<b>Your image</b> sits on one side, left or right, next to a text block (title, text, button) that the site places beside it, not over it.',
+    },
+    banner: {
+      svg: `<svg viewBox="0 0 208 100" aria-hidden="true"><rect x="0" y="0" width="208" height="100" rx="6" fill="#F4F6F8"/><rect x="5" y="20" width="198" height="62" rx="4" ${IMG}/><rect x="74" y="40" width="60" height="7" rx="3.5" fill="#fff"/><rect x="90" y="54" width="28" height="10" rx="2" fill="#005E84"/></svg>`,
+      txt: '<b>Your image</b> fills a wide band across the page. The site adds a title and a button on top, in the center, so avoid busy details there.',
+    },
+    mosaic: {
+      svg: `<svg viewBox="0 0 208 100" aria-hidden="true"><rect x="0" y="0" width="208" height="100" rx="6" fill="#EAF3FB"/><rect x="92" y="8" width="24" height="3" rx="1.5" ${GR}/><rect x="64" y="15" width="80" height="6" rx="3" fill="#8FA3B5"/>${tile(7)}${tile(56)}${tile(105)}${tile(154)}</svg>`,
+      txt: 'A row of clickable tiles under a section title. <b>Your image</b> fills the top of each tile, with a short label below.',
+    },
+    cards: {
+      svg: `<svg viewBox="0 0 208 100" aria-hidden="true"><rect x="0" y="0" width="208" height="100" rx="6" fill="#F4F6F8"/>${pcard(4)}${pcard(74)}${pcard(144)}</svg>`,
+      txt: 'A row of product cards. <b>Your image</b> sits at the top of each card, above the title, text and button.',
+    },
+  }
+  const ICON = {
+    d: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>',
+    m: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></svg>',
+  }
+
+  const $ = (id) => document.getElementById(id)
+  const store = { get(k) { try { return localStorage.getItem(k) } catch { return null } }, set(k, v) { try { localStorage.setItem(k, v) } catch { /* stockage indisponible */ } } }
+
+  let fmt = { id: 'banner', v: 'd', w: 1440, h: 450 }
+  try { const s = JSON.parse(store.get('ldb-crop-fmt')); if (s && s.w > 0 && s.h > 0) fmt = s } catch { /* format par défaut */ }
+  let src = null // { url, name, type, size, W, H }
+  let crop = null // { w, x, y } en pixels de l'image d'origine
+  let s = 1 // échelle d'affichage
+
+  const ratio = () => fmt.w / fmt.h
+  // Le cadre peut dépasser l'image (bords remplis), jusqu'à la contenir en entier.
+  const wIn = () => Math.min(src.W, src.H * ratio()) // plus grand cadre entièrement dans l'image
+  const wFit = () => Math.max(src.W, src.H * ratio()) // cadre qui contient toute l'image
+  const safeOf = () => SAFE[`${fmt.id}:${fmt.v}`]
+  // Cadre où toute l'image tient dans la zone sûre (Fit in safe zone).
+  const wSafe = () => { const sf = safeOf(); return sf ? Math.max(src.W / (1 - 2 * sf.x), src.H * ratio() / (1 - 2 * sf.y)) : 0 }
+  const wMax = () => Math.max(wFit(), wSafe())
+  const wMin = () => Math.min(wIn(), Math.max(40, wIn() * 0.2))
+  const rng = (v, a, b) => Math.min(Math.max(v, Math.min(a, b)), Math.max(a, b))
+  const clamp = (c) => ({ w: c.w, x: rng(c.x, 0, src.W - c.w), y: rng(c.y, 0, src.H - c.w / ratio()) })
+  const centered = () => { const w = wIn(); return { w, x: (src.W - w) / 2, y: (src.H - w / ratio()) / 2 } }
+  const fitted = () => { const w = wFit(); return { w, x: (src.W - w) / 2, y: (src.H - w / ratio()) / 2 } }
+  const extended = () => crop.x < -0.5 || crop.y < -0.5 || crop.x + crop.w > src.W + 0.5 || crop.y + crop.w / ratio() > src.H + 0.5
+  // Zone affichée : l'image et le cadre réunis. Le remplissage couvre donc toujours tout le cadre.
+  const ext = () => {
+    const ch = crop.w / ratio(), x = Math.min(0, crop.x), y = Math.min(0, crop.y)
+    return { x, y, w: Math.max(src.W, crop.x + crop.w) - x, h: Math.max(src.H, crop.y + ch) - y }
+  }
+  // Quand le cadre est plus grand que l'image, c'est l'image qu'on déplace dans le cadre : le sens s'inverse.
+  const move = (from, dx, dy) => clamp({ ...crop, x: from.x + (crop.w > src.W ? -dx : dx) / s, y: from.y + (crop.w / ratio() > src.H ? -dy : dy) / s })
+
+  // ---------- Remplissage des bords ----------
+  let fill = ['edge', 'white', 'stretch', 'blur', 'none'].includes(store.get('ldb-crop-fill')) ? store.get('ldb-crop-fill') : 'edge'
+  let fillColor = '#ffffff', fillAuto = true, edges = { lr: '#ffffff', tb: '#ffffff' }
+  // Couleur auto : celle des bords qui seront prolongés (côtés si l'image est trop étroite, haut et bas sinon).
+  const autoColor = () => { if (fillAuto && src) { fillColor = src.W / src.H < ratio() ? edges.lr : edges.tb; $('fillColor').value = fillColor } }
+  const canFilter = (() => { try { const x = document.createElement('canvas').getContext('2d'); x.filter = 'blur(2px)'; return x.filter === 'blur(2px)' } catch { return false } })()
+  // Couleur moyenne des bords gauche et droit (lr), et haut et bas (tb).
+  function edgeColor(img) {
+    const n = 48, c = document.createElement('canvas'); c.width = n; c.height = n
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, n, n)
+    const d = x.getImageData(0, 0, n, n).data
+    const avg = (test) => {
+      let r = 0, g = 0, b = 0, k = 0
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        if (!test(i, j)) continue
+        const o = (j * n + i) * 4; if (d[o + 3] < 8) continue
+        r += d[o]; g += d[o + 1]; b += d[o + 2]; k++
+      }
+      return k ? '#' + [r, g, b].map((v) => Math.round(v / k).toString(16).padStart(2, '0')).join('') : '#ffffff'
+    }
+    return { lr: avg((i) => i < 2 || i > n - 3), tb: avg((i, j) => j < 2 || j > n - 3) }
+  }
+  // Dessine le remplissage (sans l'image) sur la zone e, en coordonnées de l'image : le contexte porte déjà l'échelle.
+  function paintFill(x, img, e, px) {
+    const W = src.W, H = src.H
+    if (fill === 'none') return
+    x.fillStyle = fill === 'white' ? '#ffffff' : fillColor; x.fillRect(e.x, e.y, e.w, e.h)
+    if (fill === 'stretch') {
+      const L = e.x, T = e.y, R = e.x + e.w, B = e.y + e.h
+      if (L < 0) x.drawImage(img, 0, 0, 1, H, L, 0, -L, H)
+      if (R > W) x.drawImage(img, W - 1, 0, 1, H, W, 0, R - W, H)
+      if (T < 0) x.drawImage(img, 0, 0, W, 1, 0, T, W, -T)
+      if (B > H) x.drawImage(img, 0, H - 1, W, 1, 0, H, W, B - H)
+      if (L < 0 && T < 0) x.drawImage(img, 0, 0, 1, 1, L, T, -L, -T)
+      if (R > W && T < 0) x.drawImage(img, W - 1, 0, 1, 1, W, T, R - W, -T)
+      if (L < 0 && B > H) x.drawImage(img, 0, H - 1, 1, 1, L, H, -L, B - H)
+      if (R > W && B > H) x.drawImage(img, W - 1, H - 1, 1, 1, W, H, R - W, B - H)
+    }
+    if (fill === 'blur') {
+      // Copie agrandie et floutée de l'image, centrée sur elle, qui couvre toute la zone.
+      const k = 1.12 * Math.max(1, 2 * Math.max(-e.x, e.x + e.w - W) / W + 1, 2 * Math.max(-e.y, e.y + e.h - H) / H + 1)
+      const bw = W * k, bh = H * k, bx = (W - bw) / 2, by = (H - bh) / 2
+      if (canFilter) {
+        x.save(); x.filter = `blur(${Math.max(4, Math.round(Math.max(W, H) * 0.03 * px))}px)`
+        x.drawImage(img, bx, by, bw, bh); x.restore()
+      } else {
+        const t = document.createElement('canvas'); t.width = 24; t.height = Math.max(1, Math.round(24 * H / W))
+        t.getContext('2d').drawImage(img, 0, 0, t.width, t.height)
+        x.save(); x.imageSmoothingQuality = 'high'; x.drawImage(t, bx, by, bw, bh); x.restore()
+      }
+    }
+  }
+  let bgKey = ''
+  function paintPreview() {
+    const st = $('stage'), cv = $('bg'), e = ext()
+    st.classList.toggle('tr', fill === 'none')
+    $('fillColor').hidden = fill !== 'edge'
+    const dpr = Math.min(2, window.devicePixelRatio || 1), cw = Math.round(e.w * s * dpr), chh = Math.round(e.h * s * dpr)
+    const key = [src.url, fill, fillColor, cw, chh, e.x, e.y].join('|'); if (key === bgKey) return; bgKey = key
+    cv.width = cw; cv.height = chh
+    const x = cv.getContext('2d'); x.clearRect(0, 0, cw, chh)
+    if (e.w <= src.W + 0.5 && e.h <= src.H + 0.5) return
+    const k = cw / e.w; x.setTransform(k, 0, 0, k, -e.x * k, -e.y * k)
+    paintFill(x, $('img'), e, k)
+  }
+  // Qualité : taille du composant ×1, ×2 ou ×4, même ratio. On n'agrandit jamais l'image au-delà de ses propres pixels, sauf pour atteindre ×1.
+  let quality = [1, 2, 4].includes(+store.get('ldb-crop-q')) ? +store.get('ldb-crop-q') : 2
+  const outSize = () => {
+    const room = Math.min(16000 / Math.max(fmt.w, fmt.h), Math.sqrt(6e7 / (fmt.w * fmt.h))) // limites des navigateurs
+    const f = Math.max(1, Math.min(quality, crop.w / fmt.w, room))
+    return [Math.round(fmt.w * f), Math.round(fmt.h * f)]
+  }
+  const fmtName = () => {
+    if (fmt.id === 'custom') return 'Custom'
+    const f = FORMATS.find((x) => x.id === fmt.id)
+    return f ? f.name + (f.v.length > 1 ? (fmt.v === 'm' ? ' · Mobile' : ' · Desktop') : '') : ''
+  }
+  const kb = (n) => (n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`)
+
+  // ---------- Formats ----------
+  const open = new Set() // schémas dépliés
+  function renderFormats() {
+    const box = $('formats'); box.innerHTML = ''
+    for (const f of FORMATS) {
+      const card = document.createElement('div'); card.className = 'fmt'
+      const head = document.createElement('div'); head.className = 'fh'
+      const title = document.createElement('span'); title.textContent = f.name; head.appendChild(title)
+      card.appendChild(head)
+      const sc = SCHEMA[f.id]
+      if (sc) {
+        const pk = document.createElement('button'); pk.type = 'button'; pk.className = 'peek'
+        pk.setAttribute('aria-label', `What ${f.name} looks like on the site`); pk.title = 'What it looks like'
+        pk.innerHTML = `<span>Example</span>${sc.svg}`
+        const ex = document.createElement('div'); ex.className = 'ex'; ex.hidden = !open.has(f.id)
+        ex.innerHTML = `${sc.svg}<p>${sc.txt}</p>`
+        pk.setAttribute('aria-expanded', !ex.hidden)
+        pk.onclick = () => { ex.hidden = !ex.hidden; pk.setAttribute('aria-expanded', !ex.hidden); ex.hidden ? open.delete(f.id) : open.add(f.id) }
+        head.appendChild(pk); card.appendChild(ex)
+      }
+      const vars = document.createElement('div'); vars.className = 'vars'
+      for (const [v, w, h] of f.v) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'var'
+        const label = `${v === 'm' ? 'Mobile' : 'Desktop'} ${w} × ${h}`
+        b.setAttribute('aria-label', `${f.name}, ${label}`); b.title = label
+        b.setAttribute('aria-pressed', fmt.id === f.id && fmt.v === v)
+        b.innerHTML = `${ICON[v]}<span>${w} × ${h}</span>`
+        b.onclick = () => setFormat({ id: f.id, v, w, h })
+        vars.appendChild(b)
+      }
+      card.appendChild(vars); box.appendChild(card)
+    }
+    const custom = fmt.id === 'custom'
+    $('cok').setAttribute('aria-pressed', custom)
+    if (custom) { $('cw').value = fmt.w; $('chh').value = fmt.h }
+  }
+  function setFormat(f) {
+    fmt = f; store.set('ldb-crop-fmt', JSON.stringify(f))
+    renderFormats()
+    if (src) { autoColor(); crop = centered() }
+    render()
+  }
+  const applyCustom = () => { const w = Math.round(+$('cw').value), h = Math.round(+$('chh').value); if (w >= 16 && h >= 16) setFormat({ id: 'custom', v: 'd', w, h }) }
+  $('cok').onclick = applyCustom
+  $('cw').onkeydown = $('chh').onkeydown = (e) => { if (e.key === 'Enter') applyCustom() }
+
+  // ---------- Image ----------
+  async function load(file) {
+    if (!file || zipping) return
+    if (!/^image\/(jpeg|png)$/.test(file.type)) return toast('Use a JPG or PNG image.')
+    const url = URL.createObjectURL(file), img = $('img')
+    try { img.src = url; await img.decode() } catch { URL.revokeObjectURL(url); return toast('This file can\'t be read. Use a JPG or PNG image.') }
+    if (src) URL.revokeObjectURL(src.url)
+    src = { url, name: file.name && file.name !== 'image.png' ? file.name : 'image.png', type: file.type, size: file.size, W: img.naturalWidth, H: img.naturalHeight }
+    edges = edgeColor(img); fillAuto = true; bgKey = ''
+    autoColor(); crop = centered()
+    ;['drop'].forEach((id) => { $(id).hidden = true })
+    ;['stage', 'bar', 'pill', 'tag', 'changeBtn'].forEach((id) => { $(id).hidden = false })
+    $('dl').disabled = false; if ($('all').open) $('all').close()
+    render()
+  }
+
+  // ---------- Affichage ----------
+  function render() {
+    $('fmtName').textContent = fmtName()
+    $('fmtDims').textContent = `${fmt.w} × ${fmt.h} px`
+    if (!src) { $('blur').hidden = true; $('dlTxt').textContent = 'Download'; return }
+    // On mesure la place disponible sans l'image, pour qu'elle ne pousse pas la zone en s'agrandissant.
+    const st = $('stage'); st.style.width = '0px'; st.style.height = '0px'
+    const isExt = extended()
+    $('fillrow').hidden = !isExt; $('fit').hidden = !(wFit() > wIn() + 1); $('fitsafe').hidden = !safeOf()
+    $('work').classList.add('on'); $('work').classList.toggle('ext', isExt)
+    const area = $('area'), cs = getComputedStyle(area)
+    const aw = area.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
+    const ah = area.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)
+    const e = ext()
+    s = Math.max(0.01, Math.min(aw / e.w, Math.max(240, ah) / e.h))
+    st.style.width = `${e.w * s}px`; st.style.height = `${e.h * s}px`
+    const ox = -e.x * s, oy = -e.y * s
+    Object.assign($('img').style, { left: `${ox}px`, top: `${oy}px`, width: `${src.W * s}px`, height: `${src.H * s}px` })
+    Object.assign($('imgedge').style, { left: `${ox}px`, top: `${oy}px`, width: `${src.W * s}px`, height: `${src.H * s}px` })
+    $('imgedge').hidden = !isExt
+    paintPreview()
+    const ch = crop.w / ratio()
+    Object.assign($('frame').style, { left: `${ox + crop.x * s}px`, top: `${oy + crop.y * s}px`, width: `${crop.w * s}px`, height: `${ch * s}px` })
+    if (isExt) {
+      const ax = Math.max(0, -crop.x) + Math.max(0, crop.x + crop.w - src.W), ay = Math.max(0, -crop.y) + Math.max(0, crop.y + ch - src.H)
+      const sc = fmt.w / crop.w, parts = []
+      if (ax > 0.5) parts.push(`${Math.round(ax * sc)} px in width`)
+      if (ay > 0.5) parts.push(`${Math.round(ay * sc)} px in height`)
+      $('added').textContent = `${parts.join(', ')} added`
+    }
+    document.querySelectorAll('[data-fill]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.fill === fill))
+    const sf = SAFE[`${fmt.id}:${fmt.v}`]
+    $('safew').hidden = !sf
+    $('tip').hidden = !sf
+    if (sf) { $('safew').style.setProperty('--sx', `${sf.x * 100}%`); $('safew').style.setProperty('--sy', `${sf.y * 100}%`) }
+    if (isExt) { const [qw, qh] = outSize(), k = qw / crop.w; $('cropSz').textContent = `Image ${Math.round(src.W * k)} × ${Math.round(src.H * k)} in ${qw} × ${qh} px` }
+    else $('cropSz').textContent = `${Math.round(crop.w)} × ${Math.round(ch)} px`
+    const sz = $('size'); sz.min = wMin(); sz.max = wMax(); sz.value = crop.w
+    const [ow, oh] = outSize(), times = ow / fmt.w
+    document.querySelectorAll('[data-q]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.q === quality))
+    $('qnote').textContent = times < quality - 0.01 ? `Limited to ${+times.toFixed(1)}× by the size of your image` : quality === 1 ? 'Exact size, lightest file' : `${quality}× the size, same shape, more detail, heavier file`
+    $('dlTxt').textContent = `Download ${ow} × ${oh}`
+    $('blur').hidden = !(crop.w < fmt.w)
+    $('fname').textContent = src.name
+    $('fdims').textContent = `${src.W} × ${src.H}`
+    const fits = Math.abs(src.W / src.H - ratio()) / ratio() <= 0.02 && src.W >= fmt.w
+    const tag = $('tag'); tag.textContent = fits ? 'Right size' : 'To crop'; tag.className = `tag ${fits ? 'ok' : 'no'}`
+    if ($('all').open) renderAll()
+  }
+
+  // ---------- Interactions ----------
+  let drag = null
+  const fr = $('frame')
+  fr.addEventListener('pointerdown', (e) => { fr.setPointerCapture(e.pointerId); drag = { px: e.clientX, py: e.clientY, x: crop.x, y: crop.y } })
+  fr.addEventListener('pointermove', (e) => { if (!drag) return; crop = move(drag, e.clientX - drag.px, e.clientY - drag.py); render() })
+  const end = () => { drag = null }
+  fr.addEventListener('pointerup', end); fr.addEventListener('pointercancel', end)
+
+  document.addEventListener('keydown', (e) => {
+    if (!src || $('all').open || /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '')) return
+    const step = e.shiftKey ? 40 : 8
+    const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key]
+    if (d) { e.preventDefault(); crop = move(crop, d[0], d[1]); render() }
+  })
+  $('size').addEventListener('input', (e) => {
+    const w = Number(e.target.value)
+    crop = clamp({ w, x: crop.x + (crop.w - w) / 2, y: crop.y + (crop.w - w) / ratio() / 2 }); render()
+  })
+  $('reset').onclick = () => { crop = centered(); render() }
+  document.querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => { quality = +b.dataset.q; store.set('ldb-crop-q', quality); render() } })
+  $('fit').onclick = () => { crop = fitted(); render() }
+  $('fitsafe').onclick = () => {
+    const w = wSafe(); crop = { w, x: (src.W - w) / 2, y: (src.H - w / ratio()) / 2 }
+    fill = 'white'; store.set('ldb-crop-fill', fill); render()
+  }
+  document.querySelectorAll('[data-fill]').forEach((b) => { b.onclick = () => { fill = b.dataset.fill; store.set('ldb-crop-fill', fill); render() } })
+  $('fillColor').addEventListener('input', (e) => { fillColor = e.target.value; fillAuto = false; render() })
+  $('file').onchange = (e) => { load(e.target.files[0]); e.target.value = '' }
+  $('file2').onchange = (e) => { load(e.target.files[0]); e.target.value = '' }
+  window.addEventListener('resize', render)
+
+  // Glisser-déposer n'importe où, et coller une image (Ctrl+V).
+  const drop = $('drop')
+  document.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over') })
+  document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) drop.classList.remove('over') })
+  document.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); load([...(e.dataTransfer?.files || [])].find((f) => f.type.startsWith('image/'))) })
+  document.addEventListener('paste', (e) => {
+    if (e.target?.tagName === 'INPUT' && e.target.type !== 'file') return
+    const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith('image/')); if (f) { e.preventDefault(); load(f) }
+  })
+
+  // ---------- Téléchargement ----------
+  const baseName = () => src.name.replace(/(-cropped(-\d+x\d+)?)?\.[a-z]+$/i, '')
+  const isPng = () => src.type === 'image/png' || (extended() && fill === 'none')
+  // Dessine le cadre courant dans un canvas de ow × oh.
+  function paintOut(c, ow, oh) {
+    c.width = ow; c.height = oh
+    const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'
+    if (!isPng()) { x.fillStyle = '#fff'; x.fillRect(0, 0, ow, oh) }
+    const k = ow / crop.w; x.setTransform(k, 0, 0, k, -crop.x * k, -crop.y * k)
+    if (extended()) paintFill(x, $('img'), ext(), k)
+    x.drawImage($('img'), 0, 0, src.W, src.H)
+  }
+  const toBlob = (c, png) => new Promise((ok) => c.toBlob(ok, png ? 'image/png' : 'image/jpeg', quality === 1 ? 0.92 : 0.95))
+  function save(blob, name) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name
+    document.body.appendChild(a); a.click(); a.remove()
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000)
+    toast(`Downloaded: ${name} (${kb(blob.size)})`)
+  }
+  $('dl').onclick = async () => {
+    if (!src) return
+    const [ow, oh] = outSize(), png = isPng(), name = `${baseName()}-cropped-${ow}x${oh}.${png ? 'png' : 'jpg'}`
+    const c = document.createElement('canvas'); paintOut(c, ow, oh)
+    const blob = await toBlob(c, png)
+    blob ? save(blob, name) : toast('This image is too large for the browser. Try a lower quality.')
+  }
+
+  // ---------- Tous les formats dans un ZIP ----------
+  let allMode = 'whole', zipping = false
+  const skipped = new Set() // formats décochés
+  const ALL = FORMATS.flatMap((f) => f.v.map(([v, w, h]) => ({ id: f.id, v, w, h, name: f.name, key: `${f.id}:${v}` })))
+  // Exécute fn comme si ce format était choisi, cadré automatiquement, puis remet l'écran dans son état.
+  // Whole image : rien n'est coupé, et l'image reste dans la zone sûre des formats qui en ont une.
+  function asFormat(f, fn) {
+    const keep = [fmt, crop, fillColor]
+    try {
+      fmt = { id: f.id, v: f.v, w: f.w, h: f.h }
+      if (fillAuto) fillColor = src.W / src.H < ratio() ? edges.lr : edges.tb
+      const w = wSafe()
+      crop = allMode === 'crop' ? centered() : w ? { w, x: (src.W - w) / 2, y: (src.H - w / ratio()) / 2 } : fitted()
+      return fn()
+    } finally { [fmt, crop, fillColor] = keep }
+  }
+  function renderAll() {
+    document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === allMode))
+    $('allFill').hidden = allMode === 'crop'
+    const grid = $('grid')
+    if (!grid.children.length) for (const f of ALL) {
+      const el = document.createElement('label'); el.className = 'cell'
+      el.innerHTML = `<span class="pic"><canvas></canvas></span><span class="nm">${ICON[f.v]}<span>${f.name}</span><input type="checkbox" aria-label="Include ${f.name}, ${f.v === 'm' ? 'mobile' : 'desktop'}"></span><span class="dm"></span>`
+      el.querySelector('input').onchange = (e) => { e.target.checked ? skipped.delete(f.key) : skipped.add(f.key); note() }
+      grid.appendChild(el)
+    }
+    ALL.forEach((f, i) => asFormat(f, () => {
+      const el = grid.children[i], c = el.querySelector('canvas'), z = Math.min(300 / f.w, 200 / f.h), [ow, oh] = outSize()
+      paintOut(c, Math.round(f.w * z), Math.round(f.h * z)); c.className = isPng() ? 'tr' : ''
+      c.style.width = `${f.w * z / 2}px`
+      el.querySelector('input').checked = !skipped.has(f.key)
+      el.querySelector('.dm').textContent = `${ow} × ${oh} px${crop.w < fmt.w ? ' · may look blurry' : ''}`
+    }))
+    note()
+  }
+  function note() {
+    const n = ALL.length - skipped.size
+    $('allNote').textContent = `${n} of ${ALL.length} images`; $('zipBtn').disabled = !n || zipping
+  }
+  $('allBtn').onclick = () => { $('all').showModal(); renderAll() }
+  $('allClose').onclick = () => $('all').close()
+  $('all').addEventListener('cancel', (e) => { if (zipping) e.preventDefault() })
+  document.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => { allMode = b.dataset.mode; renderAll() } })
+
+  // ZIP sans compression (les images sont déjà compressées).
+  const CRC = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0 })
+  const crc32 = (u) => { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = CRC[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0 }
+  async function makeZip(files) {
+    const d = new Date(), date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate(), time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1)
+    const parts = [], dir = []; let at = 0, dirSize = 0
+    const pack = (list) => { const v = new DataView(new ArrayBuffer(list.reduce((n, [b]) => n + b, 0))); let o = 0; for (const [b, x] of list) { b === 2 ? v.setUint16(o, x, true) : v.setUint32(o, x, true); o += b } return new Uint8Array(v.buffer) }
+    for (const { name, blob } of files) {
+      const nm = new TextEncoder().encode(name), crc = crc32(new Uint8Array(await blob.arrayBuffer()))
+      const common = [[2, 20], [2, 0x0800], [2, 0], [2, time], [2, date], [4, crc], [4, blob.size], [4, blob.size], [2, nm.length], [2, 0]]
+      const head = pack([[4, 0x04034b50], ...common]); parts.push(head, nm, blob)
+      const cen = pack([[4, 0x02014b50], [2, 20], ...common, [2, 0], [2, 0], [2, 0], [4, 0], [4, at]]); dir.push(cen, nm)
+      at += head.length + nm.length + blob.size; dirSize += cen.length + nm.length
+    }
+    return new Blob([...parts, ...dir, pack([[4, 0x06054b50], [2, 0], [2, 0], [2, files.length], [2, files.length], [4, dirSize], [4, at], [2, 0]])], { type: 'application/zip' })
+  }
+  $('zipBtn').onclick = async () => {
+    const list = ALL.filter((f) => !skipped.has(f.key)), files = [], btns = [...$('all').querySelectorAll('button,input')]
+    zipping = true; btns.forEach((b) => { b.disabled = true })
+    try {
+      for (const f of list) {
+        $('zipBtn').textContent = `Preparing ${files.length + 1} of ${list.length}…`
+        await new Promise((r) => setTimeout(r, 0))
+        const c = document.createElement('canvas')
+        const o = asFormat(f, () => { const [ow, oh] = outSize(); paintOut(c, ow, oh); return { ow, oh, png: isPng() } })
+        const blob = await toBlob(c, o.png); c.width = c.height = 0
+        if (!blob) throw new Error('canvas')
+        const slug = f.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+        files.push({ name: `${baseName()}_${slug}_${f.v === 'm' ? 'mobile' : 'desktop'}_${o.ow}x${o.oh}.${o.png ? 'png' : 'jpg'}`, blob })
+      }
+      const zip = await makeZip(files); $('all').close(); save(zip, `${baseName()}-all-formats.zip`)
+    } catch { $('all').close(); toast('The ZIP could not be created. Try a lower quality.') }
+    zipping = false; btns.forEach((b) => { b.disabled = false }); $('zipBtn').textContent = 'Download ZIP'
+  }
+
+  let tid
+  function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.add('on'); clearTimeout(tid); tid = setTimeout(() => el.classList.remove('on'), 3200) }
+
+  renderFormats(); render()
+})()
+</script>
+</body>
+</html>
